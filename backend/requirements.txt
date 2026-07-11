@@ -1,0 +1,17 @@
+fastapi==0.136.1
+uvicorn==0.47.0
+motor==3.7.1
+pymongo==4.17.0
+python-jose==3.5.0
+passlib==1.7.4
+bcrypt==5.0.0
+pydantic==2.13.4
+pydantic-settings==2.6.1
+email-validator==2.3.0
+python-multipart==0.0.28
+redis==7.4.0
+cloudinary==1.36.0
+pytesseract==0.3.10
+Pillow==10.3.0
+httpx==0.28.1
+resend

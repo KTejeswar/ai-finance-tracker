@@ -1,0 +1,15 @@
+{
+  "name": "fintrack-ai-root",
+  "version": "1.0.0",
+  "description": "FinTrack-AI root runner to start all services concurrently",
+  "scripts": {
+    "dev:backend": "cd backend && .\\venv\\Scripts\\python.exe -m uvicorn main:app --port 8000 --reload",
+    "dev:ml": "cd ml-service && .\\venv\\Scripts\\python.exe main.py",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev": "npx -y concurrently --kill-others -n \"backend,ml-service,frontend\" -c \"blue,green,magenta\" \"npm run dev:backend\" \"npm run dev:ml\" \"npm run dev:frontend\""
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
