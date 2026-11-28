@@ -1,6 +1,6 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/card';
+import { Card, CardContent, CardHeader } from '@/components/card';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { Clock, CreditCard, PiggyBank, TrendingUp } from 'lucide-react';
+import { CreditCard, PiggyBank, TrendingUp } from 'lucide-react';
 
 type AnalyticsCardsProps = {
   data?: {

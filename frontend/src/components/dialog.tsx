@@ -6,7 +6,7 @@ interface DialogProps {
   children?: React.ReactNode;
 }
 
-export const Dialog = ({ children, open, onOpenChange }: DialogProps) => {
+export const Dialog = ({ children, open: _open, onOpenChange: _onOpenChange }: DialogProps) => {
   return <>{children}</>;
 };
 

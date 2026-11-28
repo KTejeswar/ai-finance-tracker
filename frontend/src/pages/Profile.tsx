@@ -1,262 +1,445 @@
-'use client';
-
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { Eye, EyeOff, AlertCircle, CheckCircle2, LogOut } from 'lucide-react';
 import { fetchUserProfile, changePassword } from '@/lib/api/users';
-import { fetchTransactions } from '@/lib/api/transactions';
-import { User, Mail, Calendar, Shield, LogOut, Landmark, Key } from 'lucide-react';
+import { fetchAllTransactions } from '@/lib/api/transactions';
+import { API_BASE_URL } from '@/lib/constants';
 import { Button } from '@/components/button';
-import { toast } from 'sonner';
 import { Label } from '@/components/label';
 import { Input } from '@/components/input';
+import { toast } from 'sonner';
 
 type ProfilePageProps = {
   onLogout: () => void;
 };
 
+interface TransactionRecord {
+  amount: number;
+  type: 'income' | 'expense' | string;
+}
+
+const formatINR = (amount: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+
+function getInitials(name?: string, email?: string): string {
+  const source = (name || email || 'U').trim();
+  const parts = source.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export default function ProfilePage({ onLogout }: ProfilePageProps) {
-  // Passwords Form State
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
 
-  // Queries
-  const { data: profile, isLoading: isProfileLoading, error: profileError } = useQuery({
+  const passwordErrorRef = useRef<HTMLDivElement>(null);
+
+  const {
+    data: profile,
+    isLoading: isProfileLoading,
+    error: profileError,
+  } = useQuery({
     queryKey: ['userProfile'],
     queryFn: fetchUserProfile,
   });
 
-  const { data: transactions = [], isLoading: isTxLoading } = useQuery({
+  const { data: transactions = [], isLoading: isTxLoading } = useQuery<TransactionRecord[]>({
     queryKey: ['transactions'],
-    queryFn: () => fetchTransactions({ limit: 1000 }),
+    queryFn: () => fetchAllTransactions({}),
   });
 
-  // Password Change Mutation
+  const { data: isServiceOnline, isPending: isCheckingService } = useQuery({
+    queryKey: ['serviceHealth'],
+    queryFn: async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch(`${API_BASE_URL}/`, { signal: controller.signal });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timeout);
+      }
+    },
+    refetchInterval: 30000,
+    retry: 0,
+  });
+
   const { mutate: changePassMutate, isPending: isUpdatingPass } = useMutation({
     mutationFn: changePassword,
     onSuccess: () => {
-      toast.success('Password updated successfully!');
+      setPasswordError('');
+      setPasswordSuccess('Your password has been updated.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      toast.success('Password updated successfully.');
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Failed to update password. Verify current credentials.');
-    }
+    onError: (err: Error) => {
+      setPasswordSuccess('');
+      setPasswordError(err.message || 'Unable to update password. Verify your current password.');
+      requestAnimationFrame(() => passwordErrorRef.current?.focus());
+    },
   });
+
+  const handleChangePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isUpdatingPass) return;
+
+    setPasswordSuccess('');
+
+    if (!currentPassword) {
+      setPasswordError('Enter your current password.');
+      requestAnimationFrame(() => passwordErrorRef.current?.focus());
+      return;
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      setPasswordError('New password must be between 8 and 128 characters.');
+      requestAnimationFrame(() => passwordErrorRef.current?.focus());
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      requestAnimationFrame(() => passwordErrorRef.current?.focus());
+      return;
+    }
+
+    setPasswordError('');
+    changePassMutate({
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+  };
 
   if (isProfileLoading || isTxLoading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-        <span className="ml-3 text-slate-500 font-medium">Loading profile...</span>
+      <div className="flex items-center justify-center py-20" role="status" aria-live="polite">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-[#818CF8]" />
+        <span className="ml-3 text-sm font-medium text-[#B4BED0]">Loading settings...</span>
       </div>
     );
   }
 
   if (profileError) {
     return (
-      <div className="text-center py-20 text-rose-600 font-semibold">
-        Failed to load profile. Please check authorization.
+      <div
+        role="alert"
+        className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm font-medium text-[#FDA4AF]"
+      >
+        Unable to load your profile. Please sign in again or verify your connection.
       </div>
     );
   }
 
-  // Calculate statistics
-  const expenses = transactions.filter((tx: any) => tx.type === 'expense');
-  const incomes = transactions.filter((tx: any) => tx.type === 'income');
-
-  const totalSpent = expenses.reduce((sum: number, tx: any) => sum + tx.amount, 0);
-  const totalEarned = incomes.reduce((sum: number, tx: any) => sum + tx.amount, 0);
+  const expenses = transactions.filter((tx) => tx.type === 'expense');
+  const incomes = transactions.filter((tx) => tx.type === 'income');
+  const totalSpent = expenses.reduce((sum, tx) => sum + tx.amount, 0);
+  const totalEarned = incomes.reduce((sum, tx) => sum + tx.amount, 0);
 
   const joinDate = profile?.created_at
-    ? new Date(profile.created_at).toLocaleDateString(undefined, {
+    ? new Date(profile.created_at).toLocaleDateString('en-IN', {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
       })
-    : 'May 6, 2026';
+    : 'Unavailable';
 
-  const handleChangePasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      toast.error('All fields are required');
-      return;
-    }
-    if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error('New passwords do not match');
-      return;
-    }
-    changePassMutate({ current_password: currentPassword, new_password: newPassword });
-  };
+  const initials = getInitials(profile?.full_name, profile?.email);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-black text-slate-900 tracking-tight">Profile</h1>
-        <p className="text-sm text-slate-500 mt-1">Manage your account credentials and view database statistics.</p>
+      <div className="space-y-1">
+        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[#F4F6FA] leading-tight">
+          Profile &amp; Settings
+        </h1>
+        <p className="text-sm text-[#B4BED0]">
+          Review your account details, update your password, and manage your active session.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* User Card */}
-        <div className="md:col-span-2 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="h-16 w-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
-                <User className="h-8 w-8" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">{profile?.full_name || 'User'}</h2>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100 mt-1">
-                  Active Member
-                </span>
-              </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-stretch">
+        {/* 1. Personal Information */}
+        <section
+          aria-labelledby="personal-info-heading"
+          className="h-full flex flex-col justify-between luminous-card rounded-2xl p-6 space-y-5"
+        >
+          <div className="flex items-center gap-4 border-b border-white/8 pb-5">
+            <div
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#818CF8]/20 border border-[#818CF8]/30 text-sm font-semibold text-[#C7D2FE]"
+            >
+              {initials}
             </div>
-
-            <div className="border-t border-slate-100 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <Mail className="h-5 w-5 text-indigo-500" />
-                <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Email Address</p>
-                  <p className="text-sm font-semibold text-slate-800">{profile?.email || 'user@example.com'}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <Shield className="h-5 w-5 text-indigo-500" />
-                <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Role / Access</p>
-                  <p className="text-sm font-semibold text-slate-800">{profile?.is_superuser ? 'Superuser' : 'User'}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100 sm:col-span-2">
-                <Calendar className="h-5 w-5 text-indigo-500" />
-                <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Member Since</p>
-                  <p className="text-sm font-semibold text-slate-800">{joinDate}</p>
-                </div>
-              </div>
+            <div className="min-w-0">
+              <h2 id="personal-info-heading" className="text-lg font-semibold text-[#F4F6FA]">
+                Personal information
+              </h2>
+              <p className="text-xs text-[#94A3B8]">Account identity details</p>
             </div>
           </div>
 
-          {/* Change Password Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4">
-            <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
-              <Key className="h-5 w-5 text-indigo-500" />
-              <span>Modify Password</span>
-            </h3>
-            <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1">
-                  <Label htmlFor="current-pass">Current Password</Label>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
+            <div>
+              <dt className="text-xs font-medium text-[#94A3B8]">Full name</dt>
+              <dd className="mt-1 font-medium text-[#F4F6FA]">{profile?.full_name || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-[#94A3B8]">Email address</dt>
+              <dd className="mt-1 font-medium text-[#F4F6FA]">{profile?.email || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-[#94A3B8]">Member since</dt>
+              <dd className="mt-1 font-medium text-[#F4F6FA]">{joinDate}</dd>
+            </div>
+            {profile?.is_superuser && (
+              <div>
+                <dt className="text-xs font-medium text-[#94A3B8]">Permissions</dt>
+                <dd className="mt-1 font-medium text-[#F4F6FA]">Administrator</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+
+        {/* 2. Security */}
+        <section
+          aria-labelledby="security-heading"
+          className="h-full flex flex-col justify-between luminous-card rounded-2xl p-6 space-y-5"
+        >
+          <div className="space-y-1 border-b border-white/8 pb-4">
+            <h2 id="security-heading" className="text-lg font-semibold text-[#F4F6FA]">
+              Security
+            </h2>
+            <p className="text-xs text-[#94A3B8]">
+              Update your password. New passwords must be 8 to 128 characters.
+            </p>
+          </div>
+
+          {passwordError && (
+            <div
+              ref={passwordErrorRef}
+              tabIndex={-1}
+              role="alert"
+              className="flex items-start gap-2.5 rounded-[10px] border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-[#FDA4AF]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{passwordError}</span>
+            </div>
+          )}
+
+          {passwordSuccess && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-[10px] border border-emerald-400/30 bg-emerald-500/10 p-3.5 text-sm text-[#6EE7B7]"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{passwordSuccess}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleChangePasswordSubmit} noValidate className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-current-pass">Current password</Label>
+                <div className="relative">
                   <Input
-                    id="current-pass"
-                    type="password"
+                    id="profile-current-pass"
+                    type={showCurrent ? 'text' : 'password'}
+                    autoComplete="current-password"
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="mt-1"
+                    className="pr-12"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrent((prev) => !prev)}
+                    aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-0 top-0 flex h-[44px] w-[44px] items-center justify-center text-[#94A3B8] hover:text-[#F4F6FA] cursor-pointer"
+                  >
+                    {showCurrent ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="new-pass">New Password</Label>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-new-pass">New password</Label>
+                <div className="relative">
                   <Input
-                    id="new-pass"
-                    type="password"
+                    id="profile-new-pass"
+                    type={showNew ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="mt-1"
+                    className="pr-12"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNew((prev) => !prev)}
+                    aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-0 top-0 flex h-[44px] w-[44px] items-center justify-center text-[#94A3B8] hover:text-[#F4F6FA] cursor-pointer"
+                  >
+                    {showNew ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="confirm-pass">Confirm Password</Label>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-confirm-pass">Confirm new password</Label>
+                <div className="relative">
                   <Input
-                    id="confirm-pass"
-                    type="password"
+                    id="profile-confirm-pass"
+                    type={showConfirm ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="mt-1"
+                    className="pr-12"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((prev) => !prev)}
+                    aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-0 top-0 flex h-[44px] w-[44px] items-center justify-center text-[#94A3B8] hover:text-[#F4F6FA] cursor-pointer"
+                  >
+                    {showConfirm ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </div>
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  disabled={isUpdatingPass}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-xl cursor-pointer"
-                >
-                  {isUpdatingPass ? 'Updating...' : 'Update Password'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
 
-        {/* Database Info Card */}
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 flex flex-col justify-between h-fit space-y-6">
-          <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
-              <Landmark className="h-5 w-5 text-emerald-600" />
-              <span>Storage System</span>
-            </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Your financial transactions and budgets are securely persisted in your local **MongoDB** database instance running on port **27017**.
-            </p>
-            <div className="bg-emerald-50/50 border border-emerald-100 p-3 rounded-xl flex items-center justify-between text-xs font-semibold text-emerald-800">
-              <span>Database Status</span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Connected</span>
+            <div className="flex justify-end pt-1">
+              <Button type="submit" disabled={isUpdatingPass} className="cursor-pointer font-semibold">
+                {isUpdatingPass ? 'Updating password...' : 'Update password'}
+              </Button>
+            </div>
+          </form>
+        </section>
+
+        {/* 3. Account Statistics */}
+        <section
+          aria-labelledby="account-stats-heading"
+          className="h-full flex flex-col justify-between luminous-card rounded-2xl p-6 space-y-5"
+        >
+          <div className="space-y-1 border-b border-white/8 pb-4">
+            <h2 id="account-stats-heading" className="text-lg font-semibold text-[#F4F6FA]">
+              Account statistics
+            </h2>
+            <p className="text-xs text-[#94A3B8]">All-time totals across your recorded ledger.</p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+              <dt className="text-xs font-medium text-[#94A3B8]">Expenses logged</dt>
+              <dd className="mt-1 text-xl font-bold text-[#F4F6FA] tabular-nums">
+                {expenses.length}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+              <dt className="text-xs font-medium text-[#94A3B8]">Income entries</dt>
+              <dd className="mt-1 text-xl font-bold text-[#F4F6FA] tabular-nums">
+                {incomes.length}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+              <dt className="text-xs font-medium text-[#94A3B8]">Total spent</dt>
+              <dd className="mt-1 text-xl font-bold text-[#FDA4AF] tabular-nums">
+                {formatINR(totalSpent)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+              <dt className="text-xs font-medium text-[#94A3B8]">Total earned</dt>
+              <dd className="mt-1 text-xl font-bold text-[#6EE7B7] tabular-nums">
+                {formatINR(totalEarned)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* 4. Data & Session */}
+        <section
+          aria-labelledby="data-session-heading"
+          className="h-full flex flex-col justify-between luminous-card rounded-2xl p-6 space-y-5"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/8 pb-4">
+            <div className="space-y-1">
+              <h2 id="data-session-heading" className="text-lg font-semibold text-[#F4F6FA]">
+                Data and session
+              </h2>
+              <p className="text-xs text-[#94A3B8]">
+                Your transaction records are stored in your FinTrack workspace account.
+              </p>
+            </div>
+
+            <div
+              className="inline-flex items-center gap-2 self-start rounded-full border border-white/10 bg-[#171C28] px-3 py-1.5 text-xs font-medium text-[#B4BED0]"
+              aria-live="polite"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  isCheckingService
+                    ? 'bg-[#94A3B8]'
+                    : isServiceOnline
+                    ? 'bg-[#6EE7B7]'
+                    : 'bg-[#FDA4AF]'
+                }`}
+              />
+              <span>
+                {isCheckingService
+                  ? 'Checking service'
+                  : isServiceOnline
+                  ? 'Service online'
+                  : 'Connection unavailable'}
               </span>
             </div>
           </div>
 
-          <button
-            onClick={onLogout}
-            className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 text-xs font-bold transition-all flex items-center justify-center space-x-2 cursor-pointer"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Account Statistics Grid */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-6">
-        <div>
-          <h3 className="font-bold text-slate-900 text-lg">Account Statistics</h3>
-          <p className="text-xs text-slate-400 mt-0.5">Real-time counts calculated from your tracking database.</p>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="text-center p-4 rounded-xl bg-slate-50 border border-slate-100">
-            <p className="text-2xl font-black text-slate-800">{expenses.length}</p>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Expenses Logged</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#B4BED0]">
+              Signing out clears your session token and cached workspace data from this browser.
+            </p>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[10px] border border-rose-500/35 bg-rose-500/10 px-4 text-sm font-medium text-[#FDA4AF] hover:bg-rose-500/20 transition-colors cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
           </div>
-
-          <div className="text-center p-4 rounded-xl bg-slate-50 border border-slate-100">
-            <p className="text-2xl font-black text-slate-800">{incomes.length}</p>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Incomes Logged</p>
-          </div>
-
-          <div className="text-center p-4 rounded-xl bg-slate-50 border border-slate-100">
-            <p className="text-2xl font-black text-rose-600">₹{totalSpent.toLocaleString()}</p>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Total Spent</p>
-          </div>
-
-          <div className="text-center p-4 rounded-xl bg-slate-50 border border-slate-100">
-            <p className="text-2xl font-black text-emerald-600">₹{totalEarned.toLocaleString()}</p>
-            <p className="text-xs font-semibold text-slate-400 mt-1">Total Earned</p>
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );

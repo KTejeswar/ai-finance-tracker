@@ -1,13 +1,11 @@
 import json
 from typing import Dict, List
 from fastapi import WebSocket
-from redis import asyncio as aioredis
-from app.core.config import settings
+from datetime import datetime
 
 class ConnectionManager:
     def __init__(self):
         self.active_connections: Dict[str, List[WebSocket]] = {}
-        self.redis = None
 
     async def connect(self, websocket: WebSocket, user_id: str):
         await websocket.accept()
@@ -27,7 +25,6 @@ class ConnectionManager:
                 try:
                     await connection.send_text(message)
                 except:
-                    # Remove broken connections
                     if connection in self.active_connections[user_id]:
                         self.active_connections[user_id].remove(connection)
 
@@ -36,8 +33,8 @@ class ConnectionManager:
             await self.send_personal_message(message, user_id)
 
     async def init_redis(self):
-        print("Redis connection bypassed. Operating in-memory.")
-        self.redis = None
+        """No-op: Redis is not used. Notifications are in-memory only."""
+        print("Notification service initialized (in-memory mode).")
 
     async def close_redis(self):
         pass
@@ -59,9 +56,6 @@ async def create_notification(
     title: str,
     message: str
 ):
-    """
-    Create a notification and send it to the user via WebSocket if connected.
-    """
     notification = {
         "id": f"notif_{int(datetime.now().timestamp())}",
         "type": type,
@@ -71,10 +65,6 @@ async def create_notification(
         "is_read": False
     }
 
-    # In a real app, we would save this to the database
-    # For now, we'll just send it via WebSocket if the user is connected
-
-    # Send via WebSocket
     await manager.send_personal_message(
         json.dumps({
             "type": "notification",
@@ -84,6 +74,3 @@ async def create_notification(
     )
 
     return notification
-
-# Import datetime at the top to avoid issues
-from datetime import datetime

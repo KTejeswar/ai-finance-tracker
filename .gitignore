@@ -60,6 +60,14 @@ coverage.xml
 Thumbs.db
 desktop.ini
 
+# ML Artifacts (auto-generated on startup)
+ml-service/artifacts/
+*.joblib
+
+# Secrets & Keys
+*.pem
+*.key
+
 # Logs & Temp
 logs/
 *.log

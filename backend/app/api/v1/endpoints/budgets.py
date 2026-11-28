@@ -1,6 +1,7 @@
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from typing import List, Optional
-from app.models.budget import BudgetCreate, BudgetUpdate, BudgetInDB
+from app.models.budget import BudgetCreate, BudgetUpdate, BudgetInDB, BudgetStatusSummary
 from app.services.budget_service import budget_service
 from app.api.v1.endpoints.dependencies import get_current_active_user
 from app.models.user import UserInDB
@@ -37,6 +38,24 @@ async def read_budgets(
         year=year
     )
     return budgets
+
+@router.get("/status", response_model=BudgetStatusSummary)
+async def read_budget_status(
+    month: Optional[int] = Query(default=None, ge=1, le=12),
+    year: Optional[int] = Query(default=None, ge=2000, le=2100),
+    current_user: UserInDB = Depends(get_current_active_user)
+):
+    """
+    Retrieve budgets for a month/year enriched with actual category spend, remaining balance, and pacing.
+    """
+    now = datetime.utcnow()
+    target_month = month if month is not None else now.month
+    target_year = year if year is not None else now.year
+    return await budget_service.get_budgets_status(
+        user_id=str(current_user.id),
+        month=target_month,
+        year=target_year,
+    )
 
 @router.get("/{budget_id}", response_model=BudgetInDB)
 async def read_budget(

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, GetJsonSchemaHandler
 from pydantic_core import core_schema
-from typing import Optional, Any
+from typing import Optional, Any, List, Literal
 from datetime import datetime
 from bson import ObjectId
 
@@ -27,19 +27,19 @@ class PyObjectId(str):
         return cls(str(ObjectId(v)))
 
 class BudgetBase(BaseModel):
-    amount: float
-    category: str
-    month: int  # 1-12
-    year: int
+    amount: float = Field(..., gt=0, description="Budget limit must be greater than zero")
+    category: str = Field(..., min_length=1)
+    month: int = Field(..., ge=1, le=12)  # 1-12
+    year: int = Field(..., ge=2000, le=2100)
 
 class BudgetCreate(BudgetBase):
     pass
 
 class BudgetUpdate(BaseModel):
-    amount: Optional[float] = None
-    category: Optional[str] = None
-    month: Optional[int] = None
-    year: Optional[int] = None
+    amount: Optional[float] = Field(default=None, gt=0)
+    category: Optional[str] = Field(default=None, min_length=1)
+    month: Optional[int] = Field(default=None, ge=1, le=12)
+    year: Optional[int] = Field(default=None, ge=2000, le=2100)
 
 class BudgetInDBBase(BudgetBase):
     id: PyObjectId = Field(default_factory=PyObjectId, alias="_id")
@@ -70,3 +70,22 @@ class BudgetInDB(BudgetInDBBase):
 
 class Budget(BudgetInDBBase):
     pass
+
+class BudgetStatusItem(BudgetInDBBase):
+    spent: float = 0.0
+    remaining: float = 0.0
+    percent_used: float = 0.0
+    status: Literal["on_track", "warning", "exceeded"] = "on_track"
+    daily_burn_rate: float = 0.0
+    projected_spend: float = 0.0
+
+class BudgetStatusSummary(BaseModel):
+    month: int
+    year: int
+    days_elapsed: int
+    days_in_month: int
+    total_budgeted: float = 0.0
+    total_spent: float = 0.0
+    total_remaining: float = 0.0
+    overall_percent_used: float = 0.0
+    budgets: List[BudgetStatusItem] = []

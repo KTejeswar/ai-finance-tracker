@@ -23,13 +23,15 @@ class CSVService:
         # Category mapping keywords
         self.category_keywords = {
             "food": ["food", "restaurant", "cafe", "grocery", "supermarket", "swiggy", "zomato", "eat", "dining", "starbucks", "mcdonald"],
-            "shopping": ["shop", "mall", "store", "retail", "clothing", "amazon", "flipkart", "myntra", "grocery", "walmart", "target"],
-            "transport": ["gas", "fuel", "transport", "taxi", "bus", "train", "uber", "ola", "auto", "metro", "petrol"],
-            "health": ["hospital", "clinic", "pharmacy", "medical", "medicine", "doctor", "dentist", "health"],
+            "shopping": ["shop", "mall", "store", "retail", "clothing", "amazon", "flipkart", "myntra", "walmart", "target"],
+            "transportation": ["gas", "fuel", "transport", "taxi", "bus", "train", "uber", "ola", "auto", "metro", "petrol"],
+            "healthcare": ["hospital", "clinic", "pharmacy", "medical", "medicine", "doctor", "dentist", "health"],
             "entertainment": ["movie", "cinema", "concert", "event", "ticket", "netflix", "spotify", "youtube", "game", "disney"],
             "salary": ["salary", "wage", "income", "paycheck", "employer", "stipend", "bonus"],
             "education": ["school", "college", "tuition", "book", "course", "udemy", "coursera"],
-            "housing": ["rent", "mortgage", "housing", "flat", "apartment", "landlord", "maintenance"]
+            "housing": ["rent", "mortgage", "housing", "flat", "apartment", "landlord", "maintenance"],
+            "utilities": ["electricity", "water", "gas", "internet", "wifi", "broadband", "power", "utility"],
+            "investment": ["stock", "mutual fund", "sip", "crypto", "dividend", "zerodha", "groww"]
         }
 
     async def import_csv(self, file_content: str, user_id: str) -> List[Dict[str, Any]]:

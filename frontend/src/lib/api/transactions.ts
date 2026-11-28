@@ -33,6 +33,66 @@ export const fetchTransactions = async (params: {
   return response.json();
 };
 
+export const fetchAllTransactions = async (params: {
+  category?: string;
+  start_date?: string;
+  end_date?: string;
+  transaction_type?: string;
+}) => {
+  const pageSize = 500;
+  let skip = 0;
+  const all: any[] = [];
+
+  while (true) {
+    const batch = await fetchTransactions({
+      ...params,
+      skip,
+      limit: pageSize,
+    });
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+    skip += pageSize;
+  }
+
+  return all;
+};
+
+export const predictExpenses = async (payload: {
+  user_id: string;
+  transactions: Array<{
+    amount: number;
+    category: string;
+    description: string;
+    date: string;
+    type: string;
+  }>;
+  months_to_predict?: number;
+}) => {
+  const token = localStorage.getItem('token');
+  const response = await fetch(`${API_BASE_URL}/api/v1/ai/predict-expenses`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      ...payload,
+      months_to_predict: payload.months_to_predict ?? 1,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Prediction service unavailable');
+  }
+
+  return response.json() as Promise<{
+    predictions: number[];
+    confidence_intervals?: Array<[number, number]>;
+  }>;
+};
+
 export const createTransaction = async (transactionData: {
   amount: number;
   category: string;
@@ -102,7 +162,8 @@ export const deleteTransaction = async (transactionId: string) => {
     throw new Error(errorData.detail || 'Failed to delete transaction');
   }
 
-  return response.json();
+  // 204 No Content — no body to parse
+  return null;
 };
 
 export const classifyTransaction = async (description: string, transactionType: string) => {

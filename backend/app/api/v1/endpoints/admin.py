@@ -30,7 +30,7 @@ async def read_users(
             "email": "user@example.com",
             "full_name": "Regular User",
             "is_active": True,
-            "is_superuser": false,
+            "is_superuser": False,
             "created_at": "2024-01-02T00:00:00Z"
         }
     ]

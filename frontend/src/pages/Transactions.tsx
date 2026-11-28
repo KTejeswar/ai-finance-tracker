@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchTransactions, createTransaction, deleteTransaction } from '@/lib/api/transactions';
 import { API_BASE_URL } from '@/lib/constants';
 import { Button } from '@/components/button';
-import { Trash2, Plus, Upload, Loader2, Calendar, Tag, DollarSign, FileText } from 'lucide-react';
+import { Trash2, Plus, Upload, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function TransactionsPage() {

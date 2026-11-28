@@ -1,0 +1,16 @@
+# FinTrack
+
+> Personal finance workspace for tracking income, expenses, SMS/CSV imports, and cash-flow analytics in Indian Rupees (INR).
+
+## Public Pages
+- Landing (`/#landing`): Overview of FinTrack personal finance features.
+- Sign In (`/#login`): Authenticate an existing FinTrack account.
+- Create Account (`/#register`): Register a new FinTrack account.
+
+## Authenticated Workspace
+- Overview (`/#dashboard`): Summary of total income, expenses, savings, category breakdown, and recent transactions.
+- Income (`/#incomes`): Log, edit, and categorize income records.
+- Expenses (`/#expenses`): Log, edit, and categorize expense records.
+- Bank & UPI (`/#bank-sync`): Import transactions from pasted SMS alerts or CSV bank statements.
+- Analytics (`/#analytics`): Monthly cash-flow trends and category distributions with date-range filtering.
+- Profile (`/#profile`): Account details, password management, and account statistics.

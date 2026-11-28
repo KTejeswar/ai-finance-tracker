@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#F8FAFC" />
+  <rect x="64" y="64" width="1072" height="502" rx="24" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" />
+  <rect x="112" y="112" width="56" height="56" rx="14" fill="#4F46E5" />
+  <path d="M126 150V140M135.5 150V132M145 150V136M154.5 150V127" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" />
+  <text x="188" y="149" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="34" font-weight="700">FinTrack</text>
+  <text x="112" y="252" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="52" font-weight="800">Precision Personal Finance</text>
+  <text x="112" y="314" fill="#475569" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="400">Track income, expenses, and analytics in Indian Rupees (INR).</text>
+  <rect x="112" y="388" width="280" height="112" rx="16" fill="#F8FAFC" stroke="#E2E8F0" />
+  <text x="136" y="428" fill="#475569" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="600">Income &amp; Expenses</text>
+  <text x="136" y="468" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700">Structured Ledger</text>
+  <rect x="416" y="388" width="280" height="112" rx="16" fill="#F8FAFC" stroke="#E2E8F0" />
+  <text x="440" y="428" fill="#475569" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="600">Bank &amp; UPI</text>
+  <text x="440" y="468" fill="#0F172A" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700">SMS &amp; CSV Import</text>
+  <rect x="720" y="388" width="280" height="112" rx="16" fill="#F8FAFC" stroke="#E2E8F0" />
+  <text x="744" y="428" fill="#475569" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="600">Analytics</text>
+  <text x="744" y="468" fill="#4F46E5" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700">Clear Cash Flow</text>
+</svg>

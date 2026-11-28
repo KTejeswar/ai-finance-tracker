@@ -1,9 +1,6 @@
 import React from 'react';
 
-interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {}
-
-export const Select = ({ children, ...props }: any) => {
-  const [open, setOpen] = React.useState(false);
+export const Select = ({ children, ..._props }: any) => {
   return <>{children}</>;
 };
 

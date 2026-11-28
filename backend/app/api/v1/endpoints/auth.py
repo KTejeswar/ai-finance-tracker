@@ -1,29 +1,33 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from datetime import datetime, timedelta
+from typing import Optional
 from app.core.config import settings
 from app.core.security import create_access_token, create_refresh_token, verify_password, get_password_hash, verify_token
 from app.db.mongodb import mongodb
-from app.models.user import UserInDB
-from app.schemas.user import UserCreate, UserInDB as UserSchema
+from app.models.user import UserInDB, User, UserCreate, LoginRequest
 from app.api.v1.endpoints.dependencies import get_current_active_user
+import uuid
+import resend
+from pydantic import BaseModel, EmailStr
 
 router = APIRouter()
 
-@router.post("/register", response_model=UserSchema)
+@router.post("/register", response_model=User, status_code=status.HTTP_201_CREATED)
 async def register(user_in: UserCreate):
-    user = await mongodb.db.users.find_one({"email": user_in.email})
+    normalized_email = user_in.email.strip().lower()
+    user = await mongodb.db.users.find_one({"email": normalized_email})
     if user:
         raise HTTPException(
-            status_code=400,
-            detail="The user with this email already exists in the system.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A user with this email already exists in the system.",
         )
 
     hashed_password = get_password_hash(user_in.password)
 
     user_dict = {
-        "email": user_in.email,
-        "full_name": user_in.full_name,
+        "email": normalized_email,
+        "full_name": user_in.full_name.strip(),
         "hashed_password": hashed_password,
         "is_active": True,
         "is_superuser": False,
@@ -32,18 +36,18 @@ async def register(user_in: UserCreate):
     }
 
     result = await mongodb.db.users.insert_one(user_dict)
-
-    # Fetch the user from the database to ensure we have the _id and any other fields
     created_user = await mongodb.db.users.find_one({"_id": result.inserted_id})
-    return UserInDB(**created_user)
+    return User(**created_user)
 
-@router.post("/login")
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    user = await mongodb.db.users.find_one({"email": form_data.username})
+async def _process_user_login(email: str, password: str):
+    normalized_email = email.strip().lower()
+    user = await mongodb.db.users.find_one({"email": normalized_email})
     if not user:
-        raise HTTPException(status_code=400, detail="Incorrect email or password")
-    if not verify_password(form_data.password, user["hashed_password"]):
-        raise HTTPException(status_code=400, detail="Incorrect email or password")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect email or password")
+    if not verify_password(password, user.get("hashed_password", "")):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Incorrect email or password")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User account is inactive")
 
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
@@ -55,17 +59,45 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer",
+        "user": {
+            "id": str(user["_id"]),
+            "email": user["email"],
+            "full_name": user["full_name"],
+            "is_active": user.get("is_active", True),
+            "is_superuser": user.get("is_superuser", False)
+        }
     }
+
+@router.post("/login")
+async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    """
+    Standard OAuth2 password flow login (form-data).
+    """
+    return await _process_user_login(email=form_data.username, password=form_data.password)
+
+@router.post("/login/json")
+async def login_json(payload: LoginRequest):
+    """
+    JSON-based login endpoint for clients submitting application/json.
+    """
+    return await _process_user_login(email=payload.email, password=payload.password)
+
+@router.post("/logout")
+async def logout():
+    """
+    Logout endpoint to invalidate client session.
+    """
+    return {"msg": "Successfully logged out"}
 
 @router.post("/refresh-token")
 async def refresh_token(refresh_token: str):
-    user = verify_token(refresh_token)
-    if user is None:
+    user_payload = verify_token(refresh_token)
+    if user_payload is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid refresh token",
         )
-    user_id = user.get("sub")
+    user_id = user_payload.get("sub")
     if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -80,16 +112,12 @@ async def refresh_token(refresh_token: str):
         "token_type": "bearer",
     }
 
-@router.get("/me", response_model=UserSchema)
+@router.get("/me", response_model=User)
 async def read_current_user(current_user: UserInDB = Depends(get_current_active_user)):
     return current_user
 
-import uuid
-import resend
-from pydantic import BaseModel
-
 class ForgotPasswordRequest(BaseModel):
-    email: str
+    email: EmailStr
 
 class ResetPasswordRequest(BaseModel):
     token: str
@@ -97,11 +125,11 @@ class ResetPasswordRequest(BaseModel):
 
 @router.post("/forgot-password")
 async def forgot_password(request: ForgotPasswordRequest):
-    email = request.email.strip()
+    email = request.email.strip().lower()
     user = await mongodb.db.users.find_one({"email": email})
     if not user:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="No account found with this email address."
         )
 
@@ -160,13 +188,16 @@ async def reset_password(request: ResetPasswordRequest):
     token = request.token.strip()
     new_password = request.password
     
+    if len(new_password) < 8:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 8 characters long.")
+
     reset_entry = await mongodb.db.password_resets.find_one({"token": token})
     if not reset_entry:
-        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
         
     expires_at = reset_entry.get("expires_at")
     if expires_at and expires_at < datetime.utcnow():
-        raise HTTPException(status_code=400, detail="Reset token has expired")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired")
 
     hashed_password = get_password_hash(new_password)
     

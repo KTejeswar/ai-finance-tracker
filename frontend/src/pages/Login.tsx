@@ -1,10 +1,10 @@
-'use client';
-
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { Input } from '@/components/input';
 import { Button } from '@/components/button';
 import { Label } from '@/components/label';
+import { AuthLayout } from '@/components/AuthLayout';
 import { loginUser, forgotPassword } from '@/lib/api/auth';
 import { toast } from 'sonner';
 
@@ -16,196 +16,305 @@ interface LoginPageProps {
 export default function LoginPage({ onLoginSuccess, onToggleView }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  // Password reset sub-state
-  const [isForgot, setIsForgot] = useState(false);
+  const [isForgot, setIsForgot] = useState(() => window.location.hash.includes('forgot=1'));
   const [resetEmail, setResetEmail] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
   const [devResetLink, setDevResetLink] = useState('');
+
+  const loginErrorRef = useRef<HTMLDivElement>(null);
+  const forgotErrorRef = useRef<HTMLDivElement>(null);
+  const forgotSuccessRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (window.location.hash.includes('forgot=1')) {
+      setIsForgot(true);
+    }
+  }, []);
 
   const { mutate: login, isPending } = useMutation({
     mutationFn: loginUser,
     onSuccess: (data) => {
+      setFormError('');
       localStorage.setItem('token', data.access_token);
       toast.success('Signed in successfully!');
       onLoginSuccess();
     },
-    onError: (error: any) => {
-      toast.error(error.message || 'Login failed. Please check your credentials.');
-      console.error('Login failed:', error);
+    onError: (error: Error) => {
+      setFormError(error.message || 'Sign in failed. Check your email and password.');
+      requestAnimationFrame(() => loginErrorRef.current?.focus());
     },
   });
 
   const { mutate: sendReset, isPending: isSendingReset } = useMutation({
     mutationFn: forgotPassword,
     onSuccess: (data) => {
-      if (data.reset_link) {
+      setForgotError('');
+      setForgotSubmitted(true);
+      if (import.meta.env.DEV && data.reset_link) {
         setDevResetLink(data.reset_link);
-        toast.success('Reset link generated successfully!');
       } else {
-        toast.success(data.msg || 'Password reset link sent to your email.');
-        setResetEmail('');
-        setIsForgot(false);
+        setDevResetLink('');
       }
+      requestAnimationFrame(() => forgotSuccessRef.current?.focus());
     },
-    onError: (error: any) => {
-      toast.error(error.message || 'Failed to request reset link.');
+    onError: (error: Error) => {
+      if (error.message && error.message.toLowerCase().includes('no account found')) {
+        setForgotError('');
+        setForgotSubmitted(true);
+        setDevResetLink('');
+        requestAnimationFrame(() => forgotSuccessRef.current?.focus());
+        return;
+      }
+      setForgotError(error.message || 'Unable to process reset request right now.');
+      requestAnimationFrame(() => forgotErrorRef.current?.focus());
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
-    login({ email, password });
+    if (isPending) return;
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setFormError('Enter both your email address and password.');
+      requestAnimationFrame(() => loginErrorRef.current?.focus());
+      return;
+    }
+
+    setFormError('');
+    login({ email: trimmedEmail, password });
   };
 
   const handleForgotSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resetEmail) return;
-    sendReset(resetEmail);
+    if (isSendingReset) return;
+
+    const trimmedResetEmail = resetEmail.trim();
+    if (!trimmedResetEmail) {
+      setForgotError('Enter your email address.');
+      requestAnimationFrame(() => forgotErrorRef.current?.focus());
+      return;
+    }
+
+    setForgotError('');
+    sendReset(trimmedResetEmail);
   };
 
   if (isForgot) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans">
-        <div className="w-full max-w-md space-y-6 bg-white p-8 rounded-2xl shadow-xl border border-slate-200">
-          <div className="text-center">
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-              Forgot Password
+      <AuthLayout>
+        <div className="luminous-card rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#F4F6FA]">
+              Reset your password
             </h1>
-            <p className="text-sm text-slate-500 mt-2 font-medium">
-              Enter your email to receive a password reset link
+            <p className="text-sm text-[#B4BED0]">
+              Enter your email address to receive password reset instructions.
             </p>
           </div>
 
-          {devResetLink ? (
+          {forgotError && (
+            <div
+              ref={forgotErrorRef}
+              tabIndex={-1}
+              role="alert"
+              className="flex items-start gap-2.5 rounded-[10px] border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-[#FDA4AF]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{forgotError}</span>
+            </div>
+          )}
+
+          {forgotSubmitted ? (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-100 text-slate-700 text-sm space-y-2">
-                <p className="font-semibold text-indigo-800">Development Mode Fallback Alert:</p>
-                <p className="text-xs">Resend is in sandbox testing mode or we bypassed email dispatcher. You can use the generated link below to reset your password directly:</p>
-                <a 
-                  href={devResetLink} 
-                  className="block text-center mt-3 bg-indigo-600 hover:bg-indigo-750 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm"
-                >
-                  Click Here to Reset Password
-                </a>
+              <div
+                ref={forgotSuccessRef}
+                tabIndex={-1}
+                role="status"
+                className="rounded-[10px] border border-white/10 bg-[#171C28] p-4 text-sm text-[#F4F6FA]"
+              >
+                <p className="font-medium">
+                  If an account exists for this email, you&rsquo;ll receive reset instructions.
+                </p>
               </div>
-              <div className="text-center pt-2 border-t border-slate-100">
+
+              {import.meta.env.DEV && devResetLink && (
+                <div className="rounded-[10px] border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-[#FCD34D] space-y-2.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider">
+                    Development only
+                  </span>
+                  <p className="text-xs text-[#FCD34D]/90 leading-relaxed">
+                    Local email delivery is not configured. Use the development link below to test
+                    password reset:
+                  </p>
+                  <a
+                    href={devResetLink}
+                    className="inline-flex w-full min-h-[44px] items-center justify-center rounded-[10px] bg-[#C7D2FE] hover:bg-[#E0E7FF] px-4 text-sm font-semibold text-[#111425] transition-colors"
+                  >
+                    Open reset password page
+                  </a>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-white/8 text-center">
                 <button
+                  type="button"
                   onClick={() => {
+                    setForgotSubmitted(false);
                     setDevResetLink('');
+                    setForgotError('');
                     setIsForgot(false);
+                    if (window.location.hash.includes('forgot=1')) {
+                      window.location.hash = 'login';
+                    }
                   }}
-                  className="text-sm font-bold text-indigo-650 hover:text-indigo-850 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3 text-sm font-medium text-[#A5B4FC] hover:text-[#C7D2FE] cursor-pointer"
                 >
-                  Return to Sign in
+                  Back to sign in
                 </button>
               </div>
             </div>
           ) : (
             <>
-              <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <div className="space-y-1">
-                  <Label htmlFor="reset-email">Email Address</Label>
+              <form onSubmit={handleForgotSubmit} noValidate className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="reset-email">Email address</Label>
                   <Input
                     id="reset-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
-                    className="mt-1"
                     placeholder="you@example.com"
                   />
                 </div>
-                <Button
-                  type="submit"
-                  className="w-full cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm"
-                  disabled={isSendingReset}
-                >
-                  {isSendingReset ? 'Sending Reset Link...' : 'Send Reset Link'}
+
+                <Button type="submit" disabled={isSendingReset} className="w-full cursor-pointer">
+                  {isSendingReset ? 'Sending instructions...' : 'Send reset instructions'}
                 </Button>
               </form>
-              <div className="text-center pt-2 border-t border-slate-100">
+
+              <div className="pt-2 border-t border-white/8 text-center">
                 <button
-                  onClick={() => setIsForgot(false)}
-                  className="text-sm font-bold text-indigo-650 hover:text-indigo-850 cursor-pointer transition-colors"
+                  type="button"
+                  onClick={() => {
+                    setForgotError('');
+                    setIsForgot(false);
+                    if (window.location.hash.includes('forgot=1')) {
+                      window.location.hash = 'login';
+                    }
+                  }}
+                  className="min-h-[44px] px-3 text-sm font-medium text-[#A5B4FC] hover:text-[#C7D2FE] cursor-pointer"
                 >
-                  Back to Sign in
+                  Back to sign in
                 </button>
               </div>
             </>
           )}
         </div>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 font-sans">
-      <div className="w-full max-w-md space-y-6 bg-white p-8 rounded-2xl shadow-xl border border-slate-200">
-        <div className="text-center">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-            Welcome Back
-          </h1>
-          <p className="text-sm text-slate-500 mt-2 font-medium">
-            Sign in to your account to continue
-          </p>
+    <AuthLayout>
+      <div className="luminous-card rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-bold tracking-tight text-[#F4F6FA]">Welcome back</h1>
+          <p className="text-sm text-[#B4BED0]">Sign in to your financial workspace.</p>
         </div>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="email">Email Address</Label>
+
+        {formError && (
+          <div
+            ref={loginErrorRef}
+            tabIndex={-1}
+            role="alert"
+            className="flex items-start gap-2.5 rounded-[10px] border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-[#FDA4AF]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="login-email">Email address</Label>
             <Input
-              id="email"
+              id="login-email"
               type="email"
               autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1"
               placeholder="you@example.com"
             />
           </div>
-          <div className="space-y-1">
-            <div className="flex justify-between items-center">
-              <Label htmlFor="password">Password</Label>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="login-password">Password</Label>
               <button
                 type="button"
-                onClick={() => setIsForgot(true)}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer"
+                onClick={() => {
+                  setResetEmail(email);
+                  setForgotError('');
+                  setForgotSubmitted(false);
+                  setIsForgot(true);
+                }}
+                className="text-xs font-medium text-[#A5B4FC] hover:text-[#C7D2FE] py-1 cursor-pointer"
               >
                 Forgot password?
               </button>
             </div>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1"
-              placeholder="••••••••"
-            />
+            <div className="relative">
+              <Input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-0 top-0 flex h-[44px] w-[44px] items-center justify-center text-[#94A3B8] hover:text-[#F4F6FA] cursor-pointer rounded-r-[10px]"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
-          <Button
-            type="submit"
-            className="w-full cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm"
-            disabled={isPending}
-          >
+
+          <Button type="submit" disabled={isPending} className="w-full cursor-pointer font-semibold">
             {isPending ? 'Signing in...' : 'Sign in'}
           </Button>
         </form>
-        <div className="text-center pt-2 border-t border-slate-100">
-          <p className="text-sm text-slate-500 font-medium">
-            Don't have an account?{' '}
+
+        <div className="pt-4 border-t border-white/8 text-center">
+          <p className="text-sm text-[#B4BED0]">
+            Don&rsquo;t have an account?{' '}
             <button
+              type="button"
               onClick={onToggleView}
-              className="font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer transition-colors"
+              className="font-medium text-[#A5B4FC] hover:text-[#C7D2FE] cursor-pointer"
             >
-              Sign up
+              Create free account
             </button>
           </p>
         </div>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

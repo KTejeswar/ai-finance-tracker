@@ -1,29 +1,86 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import LoginPage from './pages/Login';
-import RegisterPage from './pages/Register';
-import LandingPage from './pages/Landing';
-import ExpensesPage from './pages/Expenses';
-import IncomesPage from './pages/Incomes';
-import BankSyncPage from './pages/BankSync';
-import AnalyticsPage from './pages/Analytics';
-import ProfilePage from './pages/Profile';
-import DashboardPage from './dashboard/page';
-import ResetPasswordPage from './pages/ResetPassword';
+import { AppShell, type WorkspaceTab } from '@/components/AppShell';
+import { usePageMeta } from '@/lib/usePageMeta';
+import { logoutUser } from '@/lib/api/auth';
 
-// Lucide icons
-import { 
-  TrendingUp, 
-  LayoutDashboard, 
-  LogOut, 
-  User,
-  Menu,
-  X,
-  CreditCard,
-  RefreshCw,
-  BarChart3
-} from 'lucide-react';
+const LandingPage = lazy(() => import('./pages/Landing'));
+const LoginPage = lazy(() => import('./pages/Login'));
+const RegisterPage = lazy(() => import('./pages/Register'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPassword'));
+const DashboardPage = lazy(() => import('./dashboard/page'));
+const IncomesPage = lazy(() => import('./pages/Incomes'));
+const ExpensesPage = lazy(() => import('./pages/Expenses'));
+const BudgetsPage = lazy(() => import('./pages/Budgets'));
+const BankSyncPage = lazy(() => import('./pages/BankSync'));
+const AnalyticsPage = lazy(() => import('./pages/Analytics'));
+const ProfilePage = lazy(() => import('./pages/Profile'));
+const NotFoundPage = lazy(() => import('./pages/NotFound'));
+
+type AppView = 'landing' | 'login' | 'register' | 'reset-password' | 'dashboard' | 'not-found';
+
+const WORKSPACE_TABS: WorkspaceTab[] = [
+  'dashboard',
+  'incomes',
+  'expenses',
+  'budgets',
+  'bank-sync',
+  'analytics',
+  'profile',
+];
+
+const ROUTE_META: Record<string, { title: string; description: string }> = {
+  landing: {
+    title: 'FinTrack — Personal Finance & Expense Tracking',
+    description:
+      'Track income, expenses, SMS and CSV imports, and monthly cash-flow analytics in Indian Rupees (INR).',
+  },
+  login: {
+    title: 'Sign In — FinTrack',
+    description: 'Sign in to your FinTrack personal finance workspace.',
+  },
+  register: {
+    title: 'Create Account — FinTrack',
+    description: 'Create a free FinTrack account to track your income and expenses in INR.',
+  },
+  'reset-password': {
+    title: 'Reset Password — FinTrack',
+    description: 'Reset your FinTrack account password.',
+  },
+  dashboard: {
+    title: 'Overview — FinTrack',
+    description: 'Overview of your income, expenses, savings, and recent transactions.',
+  },
+  incomes: {
+    title: 'Income — FinTrack',
+    description: 'Record and categorize your income sources in INR.',
+  },
+  expenses: {
+    title: 'Expenses — FinTrack',
+    description: 'Track and categorize your expenses in INR.',
+  },
+  budgets: {
+    title: 'Budgets — FinTrack',
+    description: 'Set monthly category spending limits and monitor burn rate in INR.',
+  },
+  'bank-sync': {
+    title: 'Bank & UPI — FinTrack',
+    description: 'Import transactions from bank SMS alerts and CSV statements.',
+  },
+  analytics: {
+    title: 'Analytics — FinTrack',
+    description: 'Monthly income vs. expenses trends and category breakdowns.',
+  },
+  profile: {
+    title: 'Profile — FinTrack',
+    description: 'Manage your FinTrack account profile and security settings.',
+  },
+  'not-found': {
+    title: 'Page Not Found — FinTrack',
+    description: 'The requested page could not be found.',
+  },
+};
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,26 +91,41 @@ const queryClient = new QueryClient({
   },
 });
 
-function AppContent() {
-  const [token, setToken] = useState<string | null>(null);
-  const [view, setView] = useState<'landing' | 'login' | 'register' | 'reset-password' | 'dashboard'>('landing');
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+function RouteLoader() {
+  return (
+    <div
+      className="flex min-h-[240px] items-center justify-center py-20 bg-[#090B10]"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-[#818CF8]" />
+      <span className="ml-3 text-sm font-medium text-[#B4BED0]">Loading...</span>
+    </div>
+  );
+}
 
-  // Check auth token and listen for hash changes
+function AppContent() {
+  const [view, setView] = useState<AppView>('landing');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
+
+  const currentMetaKey = view === 'dashboard' ? activeTab : view;
+  const meta = ROUTE_META[currentMetaKey] || ROUTE_META.landing;
+  usePageMeta({
+    title: meta.title,
+    description: meta.description,
+    hash: currentMetaKey,
+  });
+
   useEffect(() => {
-    // Force light theme on page document root
-    document.documentElement.classList.remove('dark');
-    
-    const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '');
+    document.documentElement.classList.add('dark');
+
+    const syncRouteFromHash = () => {
+      const rawHash = window.location.hash.replace('#', '');
+      const basePath = rawHash.split('?')[0];
       const savedToken = localStorage.getItem('token');
-      
-      const basePath = hash.split('?')[0];
 
       if (!basePath) {
         if (savedToken) {
-          setToken(savedToken);
           setView('dashboard');
           setActiveTab('dashboard');
           window.location.hash = 'dashboard';
@@ -64,118 +136,125 @@ function AppContent() {
         return;
       }
 
-      if (basePath === 'landing') {
-        setView('landing');
-      } else if (basePath === 'login') {
-        setView('login');
-      } else if (basePath === 'register') {
-        setView('register');
-      } else if (basePath === 'reset-password') {
-        setView('reset-password');
-      } else if (['dashboard', 'incomes', 'expenses', 'bank-sync', 'analytics', 'profile'].includes(basePath)) {
+      if (
+        basePath === 'landing' ||
+        basePath === 'login' ||
+        basePath === 'register' ||
+        basePath === 'reset-password'
+      ) {
+        setView(basePath);
+        return;
+      }
+
+      if (WORKSPACE_TABS.includes(basePath as WorkspaceTab)) {
         if (savedToken) {
-          setToken(savedToken);
           setView('dashboard');
-          setActiveTab(basePath);
+          setActiveTab(basePath as WorkspaceTab);
         } else {
           setView('login');
           window.location.hash = 'login';
         }
+        return;
       }
+
+      setView('not-found');
     };
 
-    window.addEventListener('hashchange', handleHashChange);
-    
-    // Initial mount check
-    const initialHash = window.location.hash.replace('#', '');
-    const savedToken = localStorage.getItem('token');
-
-    if (savedToken) {
-      setToken(savedToken);
-    }
-
-    if (initialHash) {
-      handleHashChange();
-    } else {
-      if (savedToken) {
-        setView('dashboard');
-        setActiveTab('dashboard');
-        window.location.hash = 'dashboard';
-      } else {
-        setView('landing');
-        window.location.hash = 'landing';
-      }
-    }
+    window.addEventListener('hashchange', syncRouteFromHash);
+    syncRouteFromHash();
 
     return () => {
-      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('hashchange', syncRouteFromHash);
     };
   }, []);
 
-  const handleLoginSuccess = () => {
-    const savedToken = localStorage.getItem('token');
-    setToken(savedToken);
-    setView('dashboard');
-    setActiveTab('dashboard');
-    window.location.hash = 'dashboard';
+  const navigateToHash = (hash: string) => {
+    window.location.hash = hash;
   };
 
-  const handleLogout = () => {
+  const handleLoginSuccess = () => {
+    queryClient.clear();
+    setView('dashboard');
+    setActiveTab('dashboard');
+    navigateToHash('dashboard');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Best-effort server call; client token clearance completes sign-out
+    }
     localStorage.removeItem('token');
-    setToken(null);
+    queryClient.clear();
     setView('landing');
-    window.location.hash = 'landing';
+    navigateToHash('landing');
     toast.success('Signed out successfully');
   };
 
-  // Auth pages view
   if (view === 'landing') {
     return (
-      <LandingPage 
-        onGetStarted={() => { setView('register'); window.location.hash = 'register'; }} 
-        onSignIn={() => { setView('login'); window.location.hash = 'login'; }} 
-      />
+      <Suspense fallback={<RouteLoader />}>
+        <LandingPage
+          onGetStarted={() => navigateToHash('register')}
+          onSignIn={() => navigateToHash('login')}
+        />
+      </Suspense>
     );
   }
 
   if (view === 'login') {
     return (
-      <LoginPage 
-        onLoginSuccess={handleLoginSuccess} 
-        onToggleView={() => { setView('register'); window.location.hash = 'register'; }} 
-      />
+      <Suspense fallback={<RouteLoader />}>
+        <LoginPage
+          onLoginSuccess={handleLoginSuccess}
+          onToggleView={() => navigateToHash('register')}
+        />
+      </Suspense>
     );
   }
 
   if (view === 'register') {
     return (
-      <RegisterPage 
-        onRegisterSuccess={() => { setView('login'); window.location.hash = 'login'; }} 
-        onToggleView={() => { setView('login'); window.location.hash = 'login'; }} 
-      />
+      <Suspense fallback={<RouteLoader />}>
+        <RegisterPage
+          onRegisterSuccess={() => navigateToHash('login')}
+          onToggleView={() => navigateToHash('login')}
+        />
+      </Suspense>
     );
   }
 
   if (view === 'reset-password') {
     return (
-      <ResetPasswordPage 
-        onSuccess={() => { setView('login'); window.location.hash = 'login'; }} 
-      />
+      <Suspense fallback={<RouteLoader />}>
+        <ResetPasswordPage onSuccess={() => navigateToHash('login')} />
+      </Suspense>
     );
   }
 
-  // Active view renderer
-  const renderActiveView = () => {
+  if (view === 'not-found') {
+    const isAuthenticated = Boolean(localStorage.getItem('token'));
+    return (
+      <Suspense fallback={<RouteLoader />}>
+        <NotFoundPage
+          isAuthenticated={isAuthenticated}
+          onNavigateHome={() => navigateToHash(isAuthenticated ? 'dashboard' : 'landing')}
+        />
+      </Suspense>
+    );
+  }
+
+  const renderWorkspaceView = () => {
     switch (activeTab) {
       case 'dashboard':
-        return <DashboardPage onNavigate={(tab) => {
-          setActiveTab(tab);
-          window.location.hash = tab;
-        }} />;
+        return <DashboardPage onNavigate={(tab) => navigateToHash(tab)} />;
       case 'incomes':
         return <IncomesPage />;
       case 'expenses':
         return <ExpensesPage />;
+      case 'budgets':
+        return <BudgetsPage />;
       case 'bank-sync':
         return <BankSyncPage />;
       case 'analytics':
@@ -183,113 +262,18 @@ function AppContent() {
       case 'profile':
         return <ProfilePage onLogout={handleLogout} />;
       default:
-        return <DashboardPage onNavigate={(tab) => {
-          setActiveTab(tab);
-          window.location.hash = tab;
-        }} />;
+        return <DashboardPage onNavigate={(tab) => navigateToHash(tab)} />;
     }
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 font-sans">
-      {/* Sidebar Navigation - Dark theme sidebar with light text */}
-      <aside 
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-[#0B0D17] text-slate-350 border-r border-[#121626] transition-transform duration-300 md:static md:translate-x-0 ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        {/* Logo block */}
-        <div className="flex h-16 items-center justify-between px-6 border-b border-slate-900 bg-[#0B0D17]">
-          <div className="flex items-center space-x-2.5">
-            <TrendingUp className="h-6 w-6 text-indigo-400" />
-            <div>
-              <span className="text-xl font-extrabold text-white tracking-wide">FinTrack</span>
-              <span className="block text-[9px] font-bold text-indigo-400 tracking-widest uppercase">AI Analytics</span>
-            </div>
-          </div>
-          <button 
-            className="md:hidden text-slate-400 hover:text-white cursor-pointer"
-            onClick={() => setIsSidebarOpen(false)}
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Links list */}
-        <nav className="flex-1 space-y-1.5 px-4 py-6 overflow-y-auto bg-[#0B0D17]">
-          {[
-            { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard },
-            { id: 'incomes', name: 'Incomes', icon: TrendingUp },
-            { id: 'expenses', name: 'Expenses', icon: CreditCard },
-            { id: 'bank-sync', name: 'Bank & UPI Sync', icon: RefreshCw },
-            { id: 'analytics', name: 'Analytics', icon: BarChart3 },
-            { id: 'profile', name: 'Profile', icon: User }
-          ].map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  window.location.hash = item.id;
-                  // Auto close on mobile
-                  if (window.innerWidth < 768) {
-                    setIsSidebarOpen(false);
-                  }
-                }}
-                className={`flex w-full items-center space-x-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
-                  isActive 
-                    ? 'bg-indigo-600 text-white shadow-sm' 
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-white'
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span>{item.name}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Footer info & Logout */}
-        <div className="p-4 border-t border-slate-900 bg-[#07080F]">
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center justify-center space-x-2 px-4 py-2.5 rounded-lg border border-rose-900/50 bg-rose-950/20 text-rose-400 hover:bg-rose-900/20 hover:text-rose-350 text-xs font-bold transition-all cursor-pointer"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Area - White theme with dark text */}
-      <div className="flex flex-1 flex-col overflow-hidden bg-slate-50">
-        {/* Navbar */}
-        <header className="flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6 z-10 shadow-sm">
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 md:hidden cursor-pointer"
-            >
-              <Menu className="h-6 w-6" />
-            </button>
-
-          </div>
-          <div className="flex items-center space-x-3 text-xs text-slate-400 font-medium">
-            <span>Status: Connected</span>
-            <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
-          </div>
-        </header>
-
-        {/* Content view window */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-slate-50">
-          <div className="mx-auto max-w-6xl">
-            {renderActiveView()}
-          </div>
-        </main>
-      </div>
-    </div>
+    <AppShell
+      activeTab={activeTab}
+      onSelectTab={(tab) => navigateToHash(tab)}
+      onLogout={handleLogout}
+    >
+      <Suspense fallback={<RouteLoader />}>{renderWorkspaceView()}</Suspense>
+    </AppShell>
   );
 }
 
@@ -297,7 +281,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppContent />
-      <Toaster position="top-right" richColors />
+      <Toaster theme="dark" position="top-right" richColors />
     </QueryClientProvider>
   );
 }
