@@ -212,7 +212,7 @@ export function AppShell({ activeTab, onSelectTab, onLogout, children }: AppShel
     };
 
     return (
-      <div className="flex h-full flex-col overflow-x-hidden bg-[#0B0D14] text-[#B4BED0] select-none">
+      <div className="flex h-full flex-col bg-[#0B0D14] text-[#B4BED0] select-none">
         {/* Brand Header */}
         <div
           className={`flex h-16 items-center border-b border-white/8 px-4 ${
@@ -397,7 +397,7 @@ export function AppShell({ activeTab, onSelectTab, onLogout, children }: AppShel
 
       {/* Fixed Desktop Sidebar */}
       <aside
-        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:z-40 overflow-hidden border-r border-white/8 bg-[#0B0D14] ${
+        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:z-40 overflow-visible border-r border-white/8 bg-[#0B0D14] ${
           isCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >

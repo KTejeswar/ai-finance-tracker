@@ -194,20 +194,24 @@ export default function ProfilePage({ onLogout }: ProfilePageProps) {
           </div>
 
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-[#94A3B8]">Full name</dt>
-              <dd className="mt-1 font-medium text-[#F4F6FA]">{profile?.full_name || '—'}</dd>
+              <dd className="mt-1 font-medium text-[#F4F6FA] break-words">
+                {profile?.full_name || '—'}
+              </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-[#94A3B8]">Email address</dt>
-              <dd className="mt-1 font-medium text-[#F4F6FA]">{profile?.email || '—'}</dd>
+              <dd className="mt-1 font-medium text-[#F4F6FA] break-all">
+                {profile?.email || '—'}
+              </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs font-medium text-[#94A3B8]">Member since</dt>
-              <dd className="mt-1 font-medium text-[#F4F6FA]">{joinDate}</dd>
+              <dd className="mt-1 font-medium text-[#F4F6FA] tabular-nums">{joinDate}</dd>
             </div>
             {profile?.is_superuser && (
-              <div>
+              <div className="min-w-0">
                 <dt className="text-xs font-medium text-[#94A3B8]">Permissions</dt>
                 <dd className="mt-1 font-medium text-[#F4F6FA]">Administrator</dd>
               </div>
@@ -359,28 +363,28 @@ export default function ProfilePage({ onLogout }: ProfilePageProps) {
             <p className="text-xs text-[#94A3B8]">All-time totals across your recorded ledger.</p>
           </div>
 
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+          <dl className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="min-w-0 rounded-xl border border-white/8 bg-[#171C28] p-4">
               <dt className="text-xs font-medium text-[#94A3B8]">Expenses logged</dt>
-              <dd className="mt-1 text-xl font-bold text-[#F4F6FA] tabular-nums">
+              <dd className="mt-1 text-lg sm:text-xl font-bold text-[#F4F6FA] tabular-nums break-words">
                 {expenses.length}
               </dd>
             </div>
-            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+            <div className="min-w-0 rounded-xl border border-white/8 bg-[#171C28] p-4">
               <dt className="text-xs font-medium text-[#94A3B8]">Income entries</dt>
-              <dd className="mt-1 text-xl font-bold text-[#F4F6FA] tabular-nums">
+              <dd className="mt-1 text-lg sm:text-xl font-bold text-[#F4F6FA] tabular-nums break-words">
                 {incomes.length}
               </dd>
             </div>
-            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+            <div className="min-w-0 rounded-xl border border-white/8 bg-[#171C28] p-4">
               <dt className="text-xs font-medium text-[#94A3B8]">Total spent</dt>
-              <dd className="mt-1 text-xl font-bold text-[#FDA4AF] tabular-nums">
+              <dd className="mt-1 text-lg sm:text-xl font-bold text-[#FDA4AF] tabular-nums break-words">
                 {formatINR(totalSpent)}
               </dd>
             </div>
-            <div className="rounded-xl border border-white/8 bg-[#171C28] p-4">
+            <div className="min-w-0 rounded-xl border border-white/8 bg-[#171C28] p-4">
               <dt className="text-xs font-medium text-[#94A3B8]">Total earned</dt>
-              <dd className="mt-1 text-xl font-bold text-[#6EE7B7] tabular-nums">
+              <dd className="mt-1 text-lg sm:text-xl font-bold text-[#6EE7B7] tabular-nums break-words">
                 {formatINR(totalEarned)}
               </dd>
             </div>
